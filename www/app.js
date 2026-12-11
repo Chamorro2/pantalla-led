@@ -1979,6 +1979,7 @@
 
   // src/panel.js
   var SERVICE = "0000fa00-0000-1000-8000-00805f9b34fb";
+  var SERVICIOS_WEB = [SERVICE, "0000ae00-0000-1000-8000-00805f9b34fb"];
   var WRITE = "0000fa02-0000-1000-8000-00805f9b34fb";
   var NOTIFY = "0000fa03-0000-1000-8000-00805f9b34fb";
   var PREFIJO = "LED_BLE";
@@ -2012,6 +2013,7 @@
       this.iniciado = false;
       this.ultimoGif = null;
       this.enDirecto = false;
+      this.svc = SERVICE;
     }
     log(t) {
       this.dispatchEvent(new CustomEvent("log", { detail: t }));
@@ -2033,7 +2035,7 @@
     }
     async elegir() {
       await this.iniciar();
-      const d = await BleClient.requestDevice({ namePrefix: PREFIJO, optionalServices: [SERVICE] });
+      const d = await BleClient.requestDevice({ namePrefix: PREFIJO, optionalServices: SERVICIOS_WEB });
       this.id = d.deviceId;
       this.nombre = d.name || PREFIJO;
       localStorage.setItem("panel.id", this.id);
@@ -2070,13 +2072,20 @@
           this.estado();
         });
       }
+      try {
+        await this.buscarServicio();
+      } catch (e) {
+        BleClient.disconnect(this.id).catch(() => {
+        });
+        throw e;
+      }
       if (nativo) {
         await BleClient.requestConnectionPriority(this.id, 1).catch(() => {
         });
         const mtu = await BleClient.getMtu(this.id).catch(() => 23);
         this.trozo = Math.max(20, Math.min(509, mtu - 3));
       }
-      await BleClient.startNotifications(this.id, SERVICE, NOTIFY, (dv) => this.aviso(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
+      await BleClient.startNotifications(this.id, this.svc, NOTIFY, (dv) => this.aviso(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
       this.conectado = true;
       this.estado();
       const t = /* @__PURE__ */ new Date();
@@ -2092,6 +2101,28 @@
       if (brillo !== null) await this.comando(Uint8Array.of(5, 0, 4, 128, +brillo));
       this.log("Conectado" + (this.tam ? " (" + this.tam + ")" : ""));
       this.estado();
+    }
+    /** Busca fa02/fa03 en cualquier servicio (como los proyectos de referencia). Si Android tiene la tabla
+     *  de servicios en caché vieja, la refresca y vuelve a mirar. */
+    async buscarServicio() {
+      const mira = async () => {
+        const servs2 = await BleClient.getServices(this.id).catch(() => []);
+        const s2 = servs2.find((sv) => sv.characteristics.some((c) => c.uuid.toLowerCase() === WRITE) && sv.characteristics.some((c) => c.uuid.toLowerCase() === NOTIFY));
+        return { s: s2, servs: servs2 };
+      };
+      let { s, servs } = await mira();
+      if (!s && nativo) {
+        this.log("Refrescando los servicios de la pantalla\u2026");
+        await BleClient.discoverServices(this.id).catch((e) => this.log("discoverServices: " + (e.message || e)));
+        ({ s, servs } = await mira());
+      }
+      if (!s) {
+        const lista = servs.map((sv) => sv.uuid.slice(4, 8) + "[" + sv.characteristics.map((c) => c.uuid.slice(4, 8)).join(",") + "]").join(" ");
+        this.log("Servicios encontrados: " + (lista || "ninguno"));
+        throw new Error("La pantalla no tiene las caracter\xEDsticas fa02/fa03. Servicios: " + (lista || "ninguno"));
+      }
+      this.svc = s.uuid.toLowerCase();
+      if (this.svc !== SERVICE) this.log("Usando el servicio " + this.svc);
     }
     desconectar() {
       if (this.id && this.conectado) BleClient.disconnect(this.id).catch(() => {
@@ -2124,7 +2155,7 @@
       for (let i = 0; i < bytes.length; ) {
         const p = bytes.subarray(i, i + this.trozo);
         try {
-          await BleClient.writeWithoutResponse(this.id, SERVICE, WRITE, new DataView(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)));
+          await BleClient.writeWithoutResponse(this.id, this.svc, WRITE, new DataView(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)));
           i += this.trozo;
           if (i < bytes.length && pausa) await sleep(pausa);
         } catch (e) {

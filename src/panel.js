@@ -5,7 +5,8 @@ import { BleClient } from "@capacitor-community/bluetooth-le";
 import { Capacitor } from "@capacitor/core";
 import { crc32 } from "./encode.js";
 
-const SERVICE = "0000fa00-0000-1000-8000-00805f9b34fb";
+const SERVICE = "0000fa00-0000-1000-8000-00805f9b34fb"; // el habitual; se comprueba al conectar
+const SERVICIOS_WEB = [SERVICE, "0000ae00-0000-1000-8000-00805f9b34fb"]; // Chrome solo deja leer los que se declaran
 const WRITE = "0000fa02-0000-1000-8000-00805f9b34fb";
 const NOTIFY = "0000fa03-0000-1000-8000-00805f9b34fb";
 const PREFIJO = "LED_BLE";
@@ -26,7 +27,7 @@ class Panel extends EventTarget {
     super();
     this.id = localStorage.getItem("panel.id"); this.nombre = localStorage.getItem("panel.nombre") || "";
     this.conectado = false; this.tam = null; this.trozo = 509; this.cola = Promise.resolve(); this.espera = [];
-    this.iniciado = false; this.ultimoGif = null; this.enDirecto = false;
+    this.iniciado = false; this.ultimoGif = null; this.enDirecto = false; this.svc = SERVICE;
   }
   log(t) { this.dispatchEvent(new CustomEvent("log", { detail: t })); }
   estado() { this.dispatchEvent(new Event("estado")); }
@@ -42,7 +43,7 @@ class Panel extends EventTarget {
 
   async elegir() {
     await this.iniciar();
-    const d = await BleClient.requestDevice({ namePrefix: PREFIJO, optionalServices: [SERVICE] });
+    const d = await BleClient.requestDevice({ namePrefix: PREFIJO, optionalServices: SERVICIOS_WEB });
     this.id = d.deviceId; this.nombre = d.name || PREFIJO;
     localStorage.setItem("panel.id", this.id); localStorage.setItem("panel.nombre", this.nombre);
   }
@@ -65,12 +66,18 @@ class Panel extends EventTarget {
       if (nativo) throw new Error("No encuentro la pantalla. ¿Está enchufada y la app oficial cerrada?");
       await this.elegir(); await BleClient.connect(this.id, () => { this.conectado = false; this.estado(); });
     }
+    try {
+      await this.buscarServicio();
+    } catch (e) {
+      BleClient.disconnect(this.id).catch(() => {});
+      throw e;
+    }
     if (nativo) {
       await BleClient.requestConnectionPriority(this.id, 1).catch(() => {});
       const mtu = await BleClient.getMtu(this.id).catch(() => 23);
       this.trozo = Math.max(20, Math.min(509, mtu - 3));
     }
-    await BleClient.startNotifications(this.id, SERVICE, NOTIFY, (dv) => this.aviso(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
+    await BleClient.startNotifications(this.id, this.svc, NOTIFY, (dv) => this.aviso(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
     this.conectado = true; this.estado();
     // Saludo inicial: el primer mensaje lleva la hora actual
     const t = new Date();
@@ -84,6 +91,30 @@ class Panel extends EventTarget {
     const brillo = localStorage.getItem("ajuste.brillo");
     if (brillo !== null) await this.comando(Uint8Array.of(0x05, 0, 0x04, 0x80, +brillo));
     this.log("Conectado" + (this.tam ? " (" + this.tam + ")" : "")); this.estado();
+  }
+
+  /** Busca fa02/fa03 en cualquier servicio (como los proyectos de referencia). Si Android tiene la tabla
+   *  de servicios en caché vieja, la refresca y vuelve a mirar. */
+  async buscarServicio() {
+    const mira = async () => {
+      const servs = await BleClient.getServices(this.id).catch(() => []);
+      const s = servs.find((sv) => sv.characteristics.some((c) => c.uuid.toLowerCase() === WRITE)
+        && sv.characteristics.some((c) => c.uuid.toLowerCase() === NOTIFY));
+      return { s, servs };
+    };
+    let { s, servs } = await mira();
+    if (!s && nativo) {
+      this.log("Refrescando los servicios de la pantalla…");
+      await BleClient.discoverServices(this.id).catch((e) => this.log("discoverServices: " + (e.message || e)));
+      ({ s, servs } = await mira());
+    }
+    if (!s) {
+      const lista = servs.map((sv) => sv.uuid.slice(4, 8) + "[" + sv.characteristics.map((c) => c.uuid.slice(4, 8)).join(",") + "]").join(" ");
+      this.log("Servicios encontrados: " + (lista || "ninguno"));
+      throw new Error("La pantalla no tiene las características fa02/fa03. Servicios: " + (lista || "ninguno"));
+    }
+    this.svc = s.uuid.toLowerCase();
+    if (this.svc !== SERVICE) this.log("Usando el servicio " + this.svc);
   }
 
   desconectar() {
@@ -106,7 +137,7 @@ class Panel extends EventTarget {
     for (let i = 0; i < bytes.length;) {
       const p = bytes.subarray(i, i + this.trozo);
       try {
-        await BleClient.writeWithoutResponse(this.id, SERVICE, WRITE, new DataView(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)));
+        await BleClient.writeWithoutResponse(this.id, this.svc, WRITE, new DataView(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)));
         i += this.trozo;
         if (i < bytes.length && pausa) await sleep(pausa);
       } catch (e) {
