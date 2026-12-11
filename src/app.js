@@ -128,6 +128,8 @@ function mensajeError(e) {
   if (/not supported|bluetooth.*(unavailable|not available)|Web Bluetooth/i.test(m)) return "Aquí no hay Bluetooth: usa la app o Chrome en Android.";
   if (/disabled|turned off|apagado/i.test(m)) return "Enciende el Bluetooth del móvil.";
   if (/permission|denied/i.test(m)) return "Falta permiso de Bluetooth (dispositivos cercanos) para la app.";
+  // el plugin dice «Characteristic not found» cuando se escribe con el enlace ya caído
+  if (/Characteristic not found|not connected|Disconnected/i.test(m)) return "Se perdió la conexión con la pantalla. Vuelve a tocar para conectar.";
   return "Error: " + m;
 }
 async function conectar() {

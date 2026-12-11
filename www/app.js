@@ -2014,6 +2014,7 @@
       this.ultimoGif = null;
       this.enDirecto = false;
       this.svc = SERVICE;
+      this.caido = false;
     }
     log(t) {
       this.dispatchEvent(new CustomEvent("log", { detail: t }));
@@ -2056,49 +2057,70 @@
         const conocidos = await BleClient.getDevices([this.id]).catch(() => []);
         if (!conocidos.length) await this.elegir();
       }
+      for (let intento = 1; ; intento++) {
+        try {
+          return await this.enlazar();
+        } catch (e) {
+          this.conectado = false;
+          this.estado();
+          if (this.caido && intento < 2) {
+            this.log("La pantalla cort\xF3 la conexi\xF3n durante el saludo; reintento\u2026");
+            await sleep(1e3);
+            continue;
+          }
+          if (this.caido) throw new Error("La pantalla cort\xF3 la conexi\xF3n. \xBFEst\xE1 conectada a la app oficial o a otro m\xF3vil? Ap\xE1gala, enci\xE9ndela y vuelve a probar.");
+          throw e;
+        }
+      }
+    }
+    async enlazar() {
+      this.caido = false;
+      const alCaer = () => {
+        this.caido = true;
+        this.conectado = false;
+        this.enDirecto = false;
+        this.log("Conexi\xF3n perdida");
+        this.estado();
+      };
       this.log("Conectando con " + this.nombre + "\u2026");
       try {
-        await BleClient.connect(this.id, () => {
-          this.conectado = false;
-          this.enDirecto = false;
-          this.log("Conexi\xF3n perdida");
-          this.estado();
-        }, { timeout: 12e3 });
+        await BleClient.connect(this.id, alCaer, { timeout: 12e3 });
       } catch (e) {
         if (nativo) throw new Error("No encuentro la pantalla. \xBFEst\xE1 enchufada y la app oficial cerrada?");
         await this.elegir();
-        await BleClient.connect(this.id, () => {
-          this.conectado = false;
-          this.estado();
-        });
+        await BleClient.connect(this.id, alCaer);
       }
       try {
         await this.buscarServicio();
+        if (nativo) {
+          const mtu = await BleClient.getMtu(this.id).catch(() => 23);
+          this.trozo = Math.max(20, Math.min(509, mtu - 3));
+          this.log("MTU " + mtu);
+        }
+        await BleClient.startNotifications(this.id, this.svc, NOTIFY, (dv) => this.aviso(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
+        this.conectado = true;
+        this.estado();
+        const t = /* @__PURE__ */ new Date();
+        await this.escribir(Uint8Array.of(8, 0, 1, 128, t.getHours(), t.getMinutes(), t.getSeconds(), 0));
+        const r1 = await this.esperar((d) => d.length >= 4 && d[2] === 1 && d[3] === 128, 5e3);
+        if (r1) {
+          this.tam = r1[0] === 12 ? "32\xD732" : "64\xD716";
+          this.log("Saludo: " + hexa(r1));
+        } else this.log("La pantalla no contest\xF3 al saludo (sigo igualmente)");
+        if (this.caido) throw new Error("ca\xEDda");
+        await sleep(150);
+        await this.escribir(Uint8Array.of(4, 0, 5, 128));
+        await this.esperar((d) => d.length >= 4 && d[2] === 5 && d[3] === 128, 3e3);
+        await sleep(150);
+        const brillo = localStorage.getItem("ajuste.brillo");
+        if (brillo !== null) await this.comando(Uint8Array.of(5, 0, 4, 128, +brillo));
+        if (nativo) await BleClient.requestConnectionPriority(this.id, 1).catch(() => {
+        });
       } catch (e) {
-        BleClient.disconnect(this.id).catch(() => {
+        if (!this.caido) BleClient.disconnect(this.id).catch(() => {
         });
         throw e;
       }
-      if (nativo) {
-        await BleClient.requestConnectionPriority(this.id, 1).catch(() => {
-        });
-        const mtu = await BleClient.getMtu(this.id).catch(() => 23);
-        this.trozo = Math.max(20, Math.min(509, mtu - 3));
-      }
-      await BleClient.startNotifications(this.id, this.svc, NOTIFY, (dv) => this.aviso(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)));
-      this.conectado = true;
-      this.estado();
-      const t = /* @__PURE__ */ new Date();
-      await this.escribir(Uint8Array.of(8, 0, 1, 128, t.getHours(), t.getMinutes(), t.getSeconds(), 0));
-      const r1 = await this.esperar((d) => d.length >= 4 && d[2] === 1 && d[3] === 128, 5e3);
-      if (r1) this.tam = r1[0] === 12 ? "32\xD732" : "64\xD716";
-      else this.log("La pantalla no contest\xF3 al saludo (sigo igualmente)");
-      await sleep(150);
-      await this.escribir(Uint8Array.of(4, 0, 5, 128));
-      await this.esperar((d) => d.length >= 4 && d[2] === 5 && d[3] === 128, 3e3);
-      await sleep(150);
-      const brillo = localStorage.getItem("ajuste.brillo");
-      if (brillo !== null) await this.comando(Uint8Array.of(5, 0, 4, 128, +brillo));
       this.log("Conectado" + (this.tam ? " (" + this.tam + ")" : ""));
       this.estado();
     }
@@ -2799,6 +2821,7 @@
     if (/not supported|bluetooth.*(unavailable|not available)|Web Bluetooth/i.test(m)) return "Aqu\xED no hay Bluetooth: usa la app o Chrome en Android.";
     if (/disabled|turned off|apagado/i.test(m)) return "Enciende el Bluetooth del m\xF3vil.";
     if (/permission|denied/i.test(m)) return "Falta permiso de Bluetooth (dispositivos cercanos) para la app.";
+    if (/Characteristic not found|not connected|Disconnected/i.test(m)) return "Se perdi\xF3 la conexi\xF3n con la pantalla. Vuelve a tocar para conectar.";
     return "Error: " + m;
   }
   async function conectar() {
