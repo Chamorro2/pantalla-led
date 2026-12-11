@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Pantalla LED</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="marca"><span class="logo"></span><b>Pantalla LED</b></div>
+  <button id="chip" class="chip"><i></i><span>Sin conectar</span></button>
+</header>
+
+<div class="escaparate">
+  <canvas id="led"></canvas>
+  <div class="barra"><div id="progreso"></div></div>
+  <p id="estado" class="estado">Toca una función para empezar.</p>
+</div>
+
+<main>
+<!-- ================= INICIO ================= -->
+<section id="v-inicio" class="vista on">
+  <div class="rejilla">
+    <button data-ir="reloj"><span class="ico">🕒</span>Reloj</button>
+    <button data-ir="pomodoro"><span class="ico">🍅</span>Pomodoro</button>
+    <button data-ir="temporizador"><span class="ico">⏳</span>Temporizador</button>
+    <button data-ir="tiempo"><span class="ico">⛅</span>El tiempo</button>
+    <button data-ir="musica"><span class="ico">🎵</span>Música</button>
+    <button data-ir="texto"><span class="ico">💬</span>Texto</button>
+    <button data-ir="dibujo"><span class="ico">🎨</span>Dibujar</button>
+    <button data-ir="imagen"><span class="ico">🖼️</span>Imagen / GIF</button>
+    <button data-ir="marcador"><span class="ico">🏆</span>Marcador</button>
+    <button data-ir="ajustes"><span class="ico">⚙️</span>Ajustes</button>
+  </div>
+  <p class="nota">Las animaciones se guardan en la pantalla y siguen aunque cierres la app. Música y marcador van en directo.</p>
+</section>
+
+<!-- ================= RELOJ ================= -->
+<section id="v-reloj" class="vista" data-titulo="Reloj">
+  <div class="campo"><span>Estilo</span><div class="seg" data-k="reloj.estilo">
+    <button data-v="grande">Grande</button><button data-v="fecha">Con fecha</button><button data-v="segundos">Segundos</button></div></div>
+  <div class="campo"><span>Color</span><div class="colores" data-k="reloj.color" data-arcoiris></div></div>
+  <div class="campo" data-si="reloj.estilo=fecha"><span>Color de la fecha</span><div class="colores" data-k="reloj.color2"></div></div>
+  <label class="campo fila"><span>Formato 12 h</span><input type="checkbox" data-k="reloj.h12"></label>
+  <div class="campo"><span>Cuánto tiempo lo guardo</span><div class="seg" data-k="reloj.horas">
+    <button data-v="1">1 h</button><button data-v="3">3 h</button><button data-v="6">6 h</button><button data-v="12">12 h</button></div>
+    <small>Al acabar vuelve a empezar desde esa hora; con la app abierta lo resincronizo cada hora.</small></div>
+  <button class="go" data-accion="reloj">Poner el reloj</button>
+</section>
+
+<!-- ================= POMODORO ================= -->
+<section id="v-pomodoro" class="vista" data-titulo="Pomodoro">
+  <div class="dos">
+    <label class="campo"><span>🍅 Estudio (min)</span><input type="number" min="1" max="90" data-k="pomo.estudio"></label>
+    <label class="campo"><span>☕ Descanso (min)</span><input type="number" min="1" max="30" data-k="pomo.descanso"></label>
+  </div>
+  <label class="campo fila"><span>Descanso largo cada varios ciclos</span><input type="checkbox" data-k="pomo.largo"></label>
+  <div class="dos" data-si="pomo.largo=true">
+    <label class="campo"><span>Ciclos</span><input type="number" min="2" max="4" data-k="pomo.ciclos"></label>
+    <label class="campo"><span>Descanso largo (min)</span><input type="number" min="5" max="30" data-k="pomo.largoMin"></label>
+  </div>
+  <div class="campo"><span>Color estudio</span><div class="colores" data-k="pomo.colEstudio"></div></div>
+  <div class="campo"><span>Color descanso</span><div class="colores" data-k="pomo.colDescanso"></div></div>
+  <button class="go" data-accion="pomodoro">Empezar Pomodoro</button>
+</section>
+
+<!-- ================= TEMPORIZADOR ================= -->
+<section id="v-temporizador" class="vista" data-titulo="Temporizador">
+  <div class="seg ancho" data-k="temp.modo"><button data-v="duracion">Cuenta atrás</button><button data-v="hasta">Hasta una hora</button><button data-v="crono">Cronómetro</button></div>
+  <div data-si="temp.modo=duracion">
+    <div class="atajos" id="atajos"></div>
+    <div class="tres">
+      <label class="campo"><span>Horas</span><input type="number" min="0" max="2" data-k="temp.h"></label>
+      <label class="campo"><span>Min</span><input type="number" min="0" max="59" data-k="temp.m"></label>
+      <label class="campo"><span>Seg</span><input type="number" min="0" max="59" data-k="temp.s"></label>
+    </div>
+  </div>
+  <div class="dos" data-si="temp.modo=hasta">
+    <label class="campo"><span>Desde (vacío = ahora)</span><input type="time" data-k="temp.desde"></label>
+    <label class="campo"><span>Hasta</span><input type="time" data-k="temp.hasta"></label>
+  </div>
+  <p class="nota" data-si="temp.modo=crono">Cuenta hacia arriba hasta 2 horas.</p>
+  <div class="campo"><span>Color</span><div class="colores" data-k="temp.color"></div></div>
+  <button class="go" data-accion="temporizador">Empezar</button>
+</section>
+
+<!-- ================= TIEMPO ================= -->
+<section id="v-tiempo" class="vista" data-titulo="El tiempo">
+  <div class="campo"><span>Ciudad</span><div class="junto"><input data-k="tiempo.ciudad" placeholder="Ciudad"><button id="gps" class="sec">📍</button></div><small id="lugar"></small></div>
+  <label class="campo fila"><span>Mostrar humedad y viento</span><input type="checkbox" data-k="tiempo.extra"></label>
+  <label class="campo fila"><span>Actualizar cada 30 min con la app abierta</span><input type="checkbox" data-k="tiempo.auto"></label>
+  <button class="go" data-accion="tiempo">Enviar el tiempo</button>
+</section>
+
+<!-- ================= MÚSICA ================= -->
+<section id="v-musica" class="vista" data-titulo="Música">
+  <div class="campo"><span>Sonido</span><div class="seg" data-k="musica.fuente"><button data-v="movil">Lo que suena en el móvil</button><button data-v="mic">Micrófono</button></div>
+    <small id="notaFuente"></small></div>
+  <div class="campo"><span>Estilo</span><div class="seg" data-k="musica.estilo"><button data-v="barras">Barras</button><button data-v="picos">Picos</button><button data-v="espejo">Espejo</button><button data-v="puntos">Puntos</button><button data-v="ondas">Ondas</button></div></div>
+  <div class="campo"><span>Colores</span><div class="seg" data-k="musica.paleta"><button data-v="arcoiris">Arcoíris</button><button data-v="fuego">Fuego</button><button data-v="hielo">Hielo</button><button data-v="neon">Neón</button><button data-v="bosque">Bosque</button></div></div>
+  <div class="campo"><span>Barras</span><div class="seg" data-k="musica.bandas"><button data-v="16">16</button><button data-v="21">21</button><button data-v="32">32</button><button data-v="64">64</button></div></div>
+  <label class="campo"><span>Sensibilidad</span><input type="range" min="0.5" max="2" step="0.1" data-k="musica.sens"></label>
+  <button class="go" id="btnMusica" data-accion="musica">▶ Empezar</button>
+  <p class="nota">Va en directo: deja la app abierta con la pantalla encendida. Al parar, vuelvo a poner lo último que tenías guardado.</p>
+</section>
+
+<!-- ================= TEXTO ================= -->
+<section id="v-texto" class="vista" data-titulo="Texto">
+  <textarea data-k="texto.txt" rows="2" maxlength="200" placeholder="Escribe algo…"></textarea>
+  <div class="iconos" id="iconosTexto"></div>
+  <div class="recientes" id="recientes"></div>
+  <div class="campo"><span>Efecto</span><div class="seg" data-k="texto.efecto"><button data-v="desplazar">Desplazar</button><button data-v="fijo">Fijo</button><button data-v="parpadeo">Parpadeo</button><button data-v="escribir">Escribir</button></div></div>
+  <div class="campo"><span>Color</span><div class="colores" data-k="texto.color" data-arcoiris data-degradado></div></div>
+  <div class="campo"><span>Fondo</span><div class="colores" data-k="texto.fondo" data-oscuros></div></div>
+  <label class="campo fila"><span>Letra grande (sin tildes)</span><input type="checkbox" data-k="texto.grande"></label>
+  <label class="campo"><span>Velocidad</span><input type="range" min="1" max="10" data-k="texto.velocidad"></label>
+  <button class="go" data-accion="texto">Enviar texto</button>
+</section>
+
+<!-- ================= DIBUJO ================= -->
+<section id="v-dibujo" class="vista" data-titulo="Dibujar">
+  <canvas id="lienzo" width="640" height="160"></canvas>
+  <div class="herr">
+    <div class="seg" id="herramienta"><button data-v="lapiz" class="on">✏️</button><button data-v="goma">🧽</button><button data-v="cubo">🪣</button><button data-v="gotero">💧</button><button data-v="linea">📏</button></div>
+    <button class="sec" id="deshacer">↶</button><button class="sec" id="borrarTodo">🗑️</button>
+  </div>
+  <div class="colores" id="paletaDibujo"></div>
+  <div class="cuadros"><div id="tira"></div><button class="sec" id="masCuadro">＋ cuadro</button></div>
+  <label class="campo" id="velDibujo"><span>Velocidad de la animación</span><input type="range" min="1" max="20" value="5" id="fpsDibujo"></label>
+  <div class="dos"><button class="sec" id="guardarDibujo">💾 Guardar</button><button class="sec" id="abrirDibujo">📂 Mis dibujos</button></div>
+  <div id="misDibujos" class="lista"></div>
+  <button class="go" data-accion="dibujo">Enviar dibujo</button>
+</section>
+
+<!-- ================= IMAGEN ================= -->
+<section id="v-imagen" class="vista" data-titulo="Imagen / GIF">
+  <label class="go sec subir">📁 Elegir imagen o GIF<input type="file" id="archivo" accept="image/*" hidden></label>
+  <div class="campo"><span>Ajuste</span><div class="seg" data-k="imagen.ajuste"><button data-v="rellenar">Rellenar</button><button data-v="encajar">Encajar</button><button data-v="estirar">Estirar</button></div></div>
+  <label class="campo"><span>Posición (si se recorta)</span><input type="range" min="0" max="1" step="0.05" data-k="imagen.pos"></label>
+  <label class="campo"><span>Viveza</span><input type="range" min="0.6" max="1.8" step="0.1" data-k="imagen.viveza"></label>
+  <button class="go" data-accion="imagen">Enviar imagen</button>
+</section>
+
+<!-- ================= MARCADOR ================= -->
+<section id="v-marcador" class="vista" data-titulo="Marcador">
+  <div class="equipos">
+    <div class="equipo"><input data-k="marc.n1" maxlength="3"><div class="colores mini" data-k="marc.c1"></div>
+      <div class="puntos"><button data-p="p1,-1">−</button><b id="p1">0</b><button data-p="p1,1">+</button></div></div>
+    <div class="equipo"><input data-k="marc.n2" maxlength="3"><div class="colores mini" data-k="marc.c2"></div>
+      <div class="puntos"><button data-p="p2,-1">−</button><b id="p2">0</b><button data-p="p2,1">+</button></div></div>
+  </div>
+  <div class="dos"><button class="sec" id="marcReset">Poner a 0</button><button class="sec" id="marcCambiar">⇄ Cambiar lados</button></div>
+  <p class="nota">Cada cambio aparece al momento en la pantalla.</p>
+</section>
+
+<!-- ================= AJUSTES ================= -->
+<section id="v-ajustes" class="vista" data-titulo="Ajustes">
+  <label class="campo"><span>Brillo de la pantalla <b id="brilloVal"></b></span><input type="range" min="5" max="100" step="5" data-k="ajuste.brillo"></label>
+  <label class="campo fila"><span>Pantalla colgada al revés (girar 180°)</span><input type="checkbox" data-k="ajuste.girar"></label>
+  <div class="campo"><span>Color de la app</span><div class="seg" id="temas"></div></div>
+  <div class="campo"><span>Pantalla</span><p id="infoPanel" class="nota"></p>
+    <div class="dos"><button class="sec" id="btnConectar">Conectar</button><button class="sec" id="btnOlvidar">Olvidar pantalla</button></div></div>
+  <details class="campo"><summary>Registro de conexión</summary><pre id="registro"></pre></details>
+  <p class="nota">Protocolo de la pantalla gracias a los proyectos libres ACT1033_LED (WowkDigital), ha-bk-light-panel (gatekeeper8) y Bk-Light-AppBypass (Pupariaa), con licencia MIT. El tiempo, de Open-Meteo.</p>
+</section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
